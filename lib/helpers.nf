@@ -214,6 +214,7 @@ def scanFastqDir() {
     def rows = []
     def bad  = []
     def skipped = []
+    def paired  = [] as Set    // read-2 files matched to a read 1
     dir.list().sort().each { String fname ->
         def m = fname =~ mate1
         if( !m.matches() ) {
@@ -232,8 +233,12 @@ def scanFastqDir() {
         def r1 = dir.resolve(fname)
         def r2 = dir.resolve(mate)
         if( !r2.exists() ) { bad << "${fname}  (expected mate ${mate})" ; return }
+        paired << mate
         rows << [ checkSampleName(stem, "--input ${dir}"), r1, r2, [:] ]
     }
+    // Read-2 files fail the read-1 pattern by design. Only those without a read 1
+    // are unrecognised; the others were paired above and are not worth a warning.
+    skipped = skipped.findAll { f -> !paired.contains(f) }
 
     if( bad )
         error "--input ${dir}: ${bad.size()} read-1 file(s) have no matching read 2:\n" +
