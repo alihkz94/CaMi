@@ -14,13 +14,18 @@ Notable changes to CaMi. Versioning is semantic, and about reproducibility:
   every contig host, human or non-host, and one summary table for the run
   (`13_megahit/`, `14_contig_screen/`, `15_contig_summary/`). `--mode reads`
   is the default and is unchanged. See `docs/methods.md` section 10.
-- `--contigs_reads trimmed|nonhost`: assemble every trimmed read (default), or
+- `--assembly_reads trimmed|nonhost`: assemble every trimmed read (default), or
   remove host and human reads first.
 - `--coassembly_groups FILE` (sample,group): one co-assembly per group, beside
   or instead of (`--per_sample_assembly false`) the per-sample assemblies.
-- MEGAHIT retries continue from the last finished k (`--megahit_ckpt_dir`).
+- MEGAHIT retries continue from the last finished k (`--megahit_checkpoint_dir`).
 - `cami-assemble` image (MEGAHIT 1.2.9, minimap2 2.31).
 - `mpi_bremen_share` site profile, for data on a shared file system.
+
+### Fixed
+
+- An `--input` directory no longer reports every paired read-2 file as
+  unrecognized; only read-2 files without a read 1 are reported.
 
 ### Documentation
 
@@ -39,6 +44,10 @@ Notable changes to CaMi. Versioning is semantic, and about reproducibility:
 ### Does this move any number?
 
 No. The reads mode runs the same steps with the same settings.
+
+With a container profile, the new image tag (1.3.0) changes every task's
+cache key, so `-resume` of a run started with 1.2.0 or earlier repeats the
+finished tasks. Runs from a conda environment are not affected.
 
 ---
 
