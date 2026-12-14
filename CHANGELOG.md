@@ -6,7 +6,21 @@ Notable changes to CaMi. Versioning is semantic, and about reproducibility:
 
 ---
 
-## Unreleased
+## 1.3.0 — 2026-12-14 — Contigs mode
+
+### Added
+
+- `--mode contigs`: MEGAHIT assembly of each sample, a contig screen that labels
+  every contig host, human or non-host, and one summary table for the run
+  (`13_megahit/`, `14_contig_screen/`, `15_contig_summary/`). `--mode reads`
+  is the default and is unchanged. See `docs/methods.md` section 10.
+- `--contigs_reads trimmed|nonhost`: assemble every trimmed read (default), or
+  remove host and human reads first.
+- `--coassembly_groups FILE` (sample,group): one co-assembly per group, beside
+  or instead of (`--per_sample_assembly false`) the per-sample assemblies.
+- MEGAHIT retries continue from the last finished k (`--megahit_ckpt_dir`).
+- `cami-assemble` image (MEGAHIT 1.2.9, minimap2 2.31).
+- `mpi_bremen_share` site profile, for data on a shared file system.
 
 ### Documentation
 
@@ -16,11 +30,15 @@ Notable changes to CaMi. Versioning is semantic, and about reproducibility:
   by the 1.1.0 re-measurement; `--kraken_confidence` is listed in `docs/usage.md`.
 - Kaiju is documented as on by default (`--run_kaiju false` turns it off).
 - `docs/statistics.md` uses the pipeline's `--stats_*` option names.
-- `containers/README.md` counts six images.
+- `containers/README.md` counts the images (seven with `cami-assemble`).
 - Kaiju's host noise is documented (`docs/methods.md` section 5): the pilot
   figure (Kaiju 3,249 vs Kraken 2 210 bacterial pairs) is no longer presented as
   microbial signal, and Kaiju-only detections are reported separately in
   section 9 and the README.
+
+### Does this move any number?
+
+No. The reads mode runs the same steps with the same settings.
 
 ---
 
