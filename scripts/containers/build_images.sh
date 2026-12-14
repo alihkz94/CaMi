@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-# build_images.sh — build the five CaMi images from containers/
+# build_images.sh — build the seven CaMi images from containers/
 # -----------------------------------------------------------------------------
 # You almost certainly do not need this. Nextflow pulls the published images by
 # itself; see scripts/containers/pull_images.sh for the offline case.
@@ -11,7 +11,7 @@
 #   - auditing, and unwilling to trust a registry for a published result.
 #
 # USE:
-#   bash scripts/containers/build_images.sh docker              # all five
+#   bash scripts/containers/build_images.sh docker              # all seven
 #   bash scripts/containers/build_images.sh singularity align   # just one
 #   bash scripts/containers/build_images.sh apptainer qc stats
 #
@@ -29,7 +29,7 @@ set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(cd "$HERE/../.." && pwd)"
 CONF="$REPO/conf/containers.config"
-GROUPS_ALL=(fetch qc align classify confirm stats)
+GROUPS_ALL=(fetch qc align classify confirm stats assemble)
 
 # The tag lives in conf/containers.config so that Nextflow and this script can
 # never disagree about which image a given checkout expects.

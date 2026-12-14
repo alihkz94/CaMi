@@ -1,0 +1,18 @@
+# =============================================================================
+# cami-assemble — the contigs mode
+# -----------------------------------------------------------------------------
+# Processes: MEGAHIT, BUILD_SCREEN_INDEX, CONTIG_SCREEN, CONTIG_SUMMARY
+#
+# python runs bin/screen_contigs.py and bin/contig_summary.py, and reads
+# MEGAHIT's options.json when a retry decides whether it can continue.
+# =============================================================================
+name: base
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  - megahit=1.2.9
+  - minimap2=2.31
+  - pigz=2.8
+  - python=3.12.13
+  - procps-ng=4.0.4
