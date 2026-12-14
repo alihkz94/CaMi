@@ -18,8 +18,14 @@ results/
 ├── 10_pairs/            --step STATS: the tumour/matched-host pairs and tiers
 ├── 11_paired_test/      --step STATS: the differential abundance results
 ├── 12_confirmation/     every detection checked by Kaiju and BLAST — ONLY with --run_confirm
+├── 13_megahit/          --mode contigs: one assembly per sample or co-assembly group (MEGAHIT)
+├── 14_contig_screen/    --mode contigs: each contig labelled host, human or non-host
+├── 15_contig_summary/   --mode contigs: one table for every assembled sample
 └── pipeline_info/       run reports from Nextflow
 ```
+
+`--mode reads` (the default) writes 01 to 12. `--mode contigs` writes 01, then
+13 to 15; it writes 02 and 03 only with `--contigs_reads nonhost`.
 
 Directory `07_kaiju` is absent with `--run_kaiju false`. The number stays
 reserved, so the same step always has the same number. Directories 09 to 11 appear
@@ -171,6 +177,44 @@ no close reference, not that the taxon is absent.
 
 `ncbi_name` is the current NCBI name of the taxon. `kraken_name` is the name in
 the Kraken 2 database, which can be older.
+
+## 13_megahit
+
+`--mode contigs` only. One set of files per unit: a sample, or a co-assembly
+group of `--coassembly_groups`. Files in 13 to 15 are named by unit.
+
+| File | Content |
+|---|---|
+| `<unit>.contigs.fa.gz` | the contigs, named `<unit>__k141_<n>`; the MEGAHIT header (flag, multi = k-mer depth, len) is kept |
+| `<unit>.megahit_input.tsv` | the samples assembled in the unit, and the read pairs MEGAHIT read |
+| `<unit>.megahit.log` | the MEGAHIT log |
+| `<unit>.megahit_options.json` | every MEGAHIT setting, as MEGAHIT recorded it |
+| `<unit>.megahit.versions.txt` | the MEGAHIT version |
+
+## 14_contig_screen
+
+| File | Content |
+|---|---|
+| `<unit>.contig_classes.tsv.gz` | per contig: length, GC, share covered by host and by human alignments, class (`host`, `human`, `nonhost`) |
+| `<unit>.contig_stats.tsv` | contigs, bp, N50, L50 and longest contig for all / non-host / host / human contigs, at minimum lengths 0, 1,000 and 2,500 bp |
+| `<unit>.nonhost_min1000.fa.gz` | non-host contigs of at least `--contig_keep_min` bp |
+| `<unit>.screen.paf.gz` | the minimap2 alignments the classes come from |
+| `index/screen.asm20.md5` | checksums of the genomes and the index, when the index was built by the run |
+
+`nonhost` means "not called host or human", not "microbial": see
+[methods.md, section 10](methods.md#10-the-contigs-mode---mode-contigs).
+
+## 15_contig_summary
+
+| File | Content |
+|---|---|
+| `contigs_summary.tsv` | one row per unit: its samples, read pairs (raw and trimmed summed over them, assembled), contig statistics, and non-host, host and human bp in contigs of at least 1 kb. Columns are defined in `bin/contig_summary.py` |
+| `contig_stats_long.tsv` | every `contig_stats.tsv` in one table |
+| `sample_accession_map.tsv` | which input each sample came from |
+
+A unit whose assembly or screen failed after its retries is absent from these
+tables and listed in `pipeline_info/trace.txt`. A sample that failed before a
+co-assembly is missing from that group's `members`.
 
 ## pipeline_info
 
