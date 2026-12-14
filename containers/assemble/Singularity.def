@@ -27,7 +27,7 @@ From: mambaorg/micromamba:2.3.2-debian12-slim
     export MAMBA_ROOT_PREFIX=/opt/conda
     micromamba install -y -n base -f /tmp/environment.yml
     micromamba clean --all --yes
-    rm -f /tmp/environment.yml /tmp/requirements-stats.txt
+    rm -f /tmp/environment.yml
 
     # Singularity runs as the invoking user, who is not mambauser and is often
     # not in any group the build used. Without this the environment is present
@@ -47,4 +47,4 @@ From: mambaorg/micromamba:2.3.2-debian12-slim
 %test
     set -eu
     export PATH=/opt/conda/bin:\$PATH
-    fastp --version; seqkit version; pigz --version; python3 -V
+    megahit --version; minimap2 --version; pigz --version; python3 -V

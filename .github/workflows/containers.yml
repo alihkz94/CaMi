@@ -53,7 +53,7 @@ jobs:
       contents: read
       packages: write
     strategy:
-      # One broken environment should not hide the state of the other four.
+      # One broken environment should not hide the state of the others.
       fail-fast: false
       matrix:
         group: [fetch, qc, align, classify, confirm, stats, assemble]
