@@ -237,7 +237,7 @@ def scanFastqDir() {
         rows << [ checkSampleName(stem, "--input ${dir}"), r1, r2, [:] ]
     }
     // Read-2 files fail the read-1 pattern by design. Only those without a read 1
-    // are unrecognised; the others were paired above and are not worth a warning.
+    // are unrecognized; the others were paired above and are not worth a warning.
     skipped = skipped.findAll { f -> !paired.contains(f) }
 
     if( bad )
@@ -497,8 +497,8 @@ def checkMode() {
         --step STATS tests read classifications, which --mode contigs does not make.
         Run it with --mode reads (the default).
         """.stripIndent()
-    if( !(params.contigs_reads in ['trimmed', 'nonhost']) )
-        error "--contigs_reads must be 'trimmed' or 'nonhost', not '${params.contigs_reads}'."
+    if( !(params.assembly_reads in ['trimmed', 'nonhost']) )
+        error "--assembly_reads must be 'trimmed' or 'nonhost', not '${params.assembly_reads}'."
     if( !(params.step in ['PROFILE', 'all']) )
         return
     if( !asBool(params.per_sample_assembly) && !params.coassembly_groups )
@@ -511,8 +511,8 @@ def checkMode() {
         screenFastas()       // fails here, naming the missing file
     // Created here, in the head, so that a container engine can bind it
     // (conf/containers.config binds only directories that exist).
-    file(params.megahit_ckpt_dir as String).mkdirs()
-    log.info "Mode contigs: MEGAHIT on ${params.contigs_reads} reads, checkpoints in ${params.megahit_ckpt_dir}."
+    file(params.megahit_checkpoint_dir as String).mkdirs()
+    log.info "Mode contigs: MEGAHIT on ${params.assembly_reads} reads, checkpoints in ${params.megahit_checkpoint_dir}."
 }
 
 /*
@@ -525,6 +525,8 @@ def coassemblyGroups() {
     if( !f.exists() )
         error "--coassembly_groups does not exist: ${params.coassembly_groups}"
     def lines = f.readLines().findAll { l -> l?.trim() && !l.trim().startsWith('#') }
+    if( lines.size() < 2 )
+        error "--coassembly_groups has no rows below its header: ${f}"
     def sep = lines[0].contains('\t') ? '\t' : ','
     def header = lines[0].split(sep, -1)*.trim()*.toLowerCase()
     def si = header.indexOf('sample'); def gi = header.indexOf('group')
@@ -544,6 +546,23 @@ def coassemblyGroups() {
     if( clash )
         error "--coassembly_groups: group name(s) equal to a sample name: ${clash}"
     return groups
+}
+
+/*
+ * The groups against the samples actually read. A group may not share a name
+ * with any input sample (they would share a checkpoint and file names), and a
+ * grouped sample that is not among the inputs is reported, because the group
+ * is then assembled without it.
+ */
+def checkGroupsAgainstInputs( List samples ) {
+    def groups = coassemblyGroups()
+    def clash = groups.values().toSet().intersect( samples.toSet() )
+    if( clash )
+        error "--coassembly_groups: group name(s) equal to an input sample name: ${clash}"
+    def absent = groups.keySet().findAll { s -> !samples.contains(s) }
+    if( absent )
+        log.warn "--coassembly_groups: ${absent.size()} grouped sample(s) are not among the inputs " +
+                 "and are left out of their group: ${absent.take(10).join(', ')}" + ( absent.size() > 10 ? ', ...' : '' )
 }
 
 /*

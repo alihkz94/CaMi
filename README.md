@@ -53,7 +53,7 @@ raw reads
 ```
 
 By default the contigs mode assembles every trimmed read, host included;
-`--contigs_reads nonhost` removes host and human reads first (steps 02 and 03).
+`--assembly_reads nonhost` removes host and human reads first (steps 02 and 03).
 See [docs/methods.md](docs/methods.md#10-the-contigs-mode---mode-contigs) for
 what each choice costs and recovers.
 

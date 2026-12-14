@@ -19,13 +19,13 @@ results/
 ├── 11_paired_test/      --step STATS: the differential abundance results
 ├── 12_confirmation/     every detection checked by Kaiju and BLAST — ONLY with --run_confirm
 ├── 13_megahit/          --mode contigs: one assembly per sample or co-assembly group (MEGAHIT)
-├── 14_contig_screen/    --mode contigs: each contig labelled host, human or non-host
-├── 15_contig_summary/   --mode contigs: one table for every assembled sample
+├── 14_contig_screen/    --mode contigs: each contig labeled host, human or non-host
+├── 15_contig_summary/   --mode contigs: one table for every assembly unit
 └── pipeline_info/       run reports from Nextflow
 ```
 
 `--mode reads` (the default) writes 01 to 12. `--mode contigs` writes 01, then
-13 to 15; it writes 02 and 03 only with `--contigs_reads nonhost`.
+13 to 15; it writes 02 and 03 only with `--assembly_reads nonhost`.
 
 Directory `07_kaiju` is absent with `--run_kaiju false`. The number stays
 reserved, so the same step always has the same number. Directories 09 to 11 appear
@@ -197,9 +197,11 @@ group of `--coassembly_groups`. Files in 13 to 15 are named by unit.
 |---|---|
 | `<unit>.contig_classes.tsv.gz` | per contig: length, GC, share covered by host and by human alignments, class (`host`, `human`, `nonhost`) |
 | `<unit>.contig_stats.tsv` | contigs, bp, N50, L50 and longest contig for all / non-host / host / human contigs, at minimum lengths 0, 1,000 and 2,500 bp |
-| `<unit>.nonhost_min1000.fa.gz` | non-host contigs of at least `--contig_keep_min` bp |
+| `<unit>.nonhost_min1000.fa.gz` | non-host contigs of at least `--nonhost_min_len` bp |
 | `<unit>.screen.paf.gz` | the minimap2 alignments the classes come from |
-| `index/screen.asm20.md5` | checksums of the genomes and the index, when the index was built by the run |
+
+When the run builds the screen index, `screen.asm20.mmi` and its checksums
+(`screen.asm20.md5`) are written to `--refdir`, for reuse with `--screen_idx`.
 
 `nonhost` means "not called host or human", not "microbial": see
 [methods.md, section 10](methods.md#10-the-contigs-mode---mode-contigs).

@@ -1,7 +1,7 @@
 /*
  * ASSEMBLE_CONTIGS — the contigs mode (--mode contigs)
  * -----------------------------------------------------------------------------
- *   SUBSAMPLE_TRIM -> [HOST_REMOVAL -> HUMAN_REMOVAL]   only with --contigs_reads nonhost
+ *   SUBSAMPLE_TRIM -> [HOST_REMOVAL -> HUMAN_REMOVAL]   only with --assembly_reads nonhost
  *                  -> MEGAHIT                          one assembly per sample
  *                  -> MEGAHIT_COASSEMBLY               one per group of --coassembly_groups
  *                  -> CONTIG_SCREEN                    host / human / non-host per contig
@@ -10,8 +10,8 @@
  * The trimming step is the same process as in the reads mode, with the same
  * settings, so a run in one mode followed by -resume in the other reuses it.
  *
- * --contigs_reads trimmed (default) assembles every trimmed read, host and human
- * included, and leaves the separation to CONTIG_SCREEN. --contigs_reads nonhost
+ * --assembly_reads trimmed (default) assembles every trimmed read, host and human
+ * included, and leaves the separation to CONTIG_SCREEN. --assembly_reads nonhost
  * removes host and human reads first, with the reads-mode rule; the assemblies
  * are then far smaller and faster. docs/methods.md, section 10, compares the two.
  *
@@ -30,18 +30,22 @@ include { CONTIG_SCREEN      } from '../../modules/local/contig_screen'
 include { CONTIG_SUMMARY     } from '../../modules/local/contig_summary'
 include { resolveInputs      } from '../../lib/helpers'
 include { coassemblyGroups   } from '../../lib/helpers'
+include { checkGroupsAgainstInputs } from '../../lib/helpers'
 include { asBool             } from '../../lib/helpers'
 
 workflow ASSEMBLE_CONTIGS {
 
     take:
-    host_idx        // bwa-mem2 host index; used only with --contigs_reads nonhost
+    host_idx        // bwa-mem2 host index; used only with --assembly_reads nonhost
     human_idx       // minimap2 human index; likewise
     screen_host_fa  // host assemblies for the screen index (ignored with --screen_idx)
     screen_human_fa // human genome for the screen index (ignored with --screen_idx)
 
     main:
-    rows_ch  = channel.fromList( resolveInputs() )
+    def rows = resolveInputs()
+    if( params.coassembly_groups )
+        checkGroupsAgainstInputs( rows*.first() )
+    rows_ch  = channel.fromList( rows )
     reads_ch = rows_ch.map { sample, r1, r2, _acc, _source -> tuple(sample, r1, r2) }
 
     rows_ch
@@ -51,7 +55,7 @@ workflow ASSEMBLE_CONTIGS {
 
     SUBSAMPLE_TRIM( reads_ch )
 
-    if( params.contigs_reads == 'nonhost' ) {
+    if( params.assembly_reads == 'nonhost' ) {
         HOST_REMOVAL(  SUBSAMPLE_TRIM.out.trimmed, host_idx )
         HUMAN_REMOVAL( HOST_REMOVAL.out.nohost,    human_idx )
         to_assemble = HUMAN_REMOVAL.out.nonhost
@@ -77,7 +81,12 @@ workflow ASSEMBLE_CONTIGS {
         grouped = to_assemble
             .filter { sample, _r1, _r2 -> groups.containsKey(sample) }
             .map    { sample, r1, r2 -> tuple(groups[sample], sample, r1, r2) }
-            .groupTuple( sort: true )
+            .groupTuple()
+            // Order members by sample name, keeping each sample's two mates together.
+            .map { group, samples, r1s, r2s ->
+                def order = (0..<samples.size()).toList().sort { i -> samples[i] }
+                tuple( group, order.collect { i -> samples[i] }, order.collect { i -> r1s[i] }, order.collect { i -> r2s[i] } )
+            }
         MEGAHIT_COASSEMBLY( grouped )
         contigs     = contigs.mix( MEGAHIT_COASSEMBLY.out.contigs )
         input_stats = input_stats.mix( MEGAHIT_COASSEMBLY.out.input_stats )

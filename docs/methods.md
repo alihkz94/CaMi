@@ -386,8 +386,8 @@ binned.
 ```
 raw reads
    |  01  trim (the same SUBSAMPLE_TRIM as the reads mode)
-   |  02  remove host reads        only with --contigs_reads nonhost
-   |  03  remove human reads       only with --contigs_reads nonhost
+   |  02  remove host reads        only with --assembly_reads nonhost
+   |  03  remove human reads       only with --assembly_reads nonhost
    |  13  assemble each sample     MEGAHIT (and each co-assembly group, if given)
    |  14  label each contig        host / human / non-host
    v  15  one table for the run
@@ -395,8 +395,8 @@ raw reads
 
 ### Which reads to assemble
 
-`--contigs_reads trimmed` (the default) assembles every trimmed read, host and
-human included. `--contigs_reads nonhost` removes host and human reads first,
+`--assembly_reads trimmed` (the default) assembles every trimmed read, host and
+human included. `--assembly_reads nonhost` removes host and human reads first,
 with the rule of section 2. Both were compared on six cockle samples (four
 hemolymph WGA, one native hemolymph, one native foot), assembled with MEGAHIT
 1.2.9 and metaSPAdes 4.3.0. A contig counted as supported microbial sequence when
@@ -448,6 +448,11 @@ reading them as microbes.
   mixing strains and losing the per-sample view, which then has to come from
   mapping each sample's reads back. Whether it pays off here is being tested on
   two site-years; this section will give the result.
+- minimap2 runs with `--no-hash-name`. By default it breaks ties between equally
+  good alignments with a hash of the contig name, and contig names carry the
+  unit. In a test, 2 of 4,398 identical contigs in two units were labeled host in
+  one and non-host in the other; without the name hash the label depends on the
+  sequence alone.
 - The screen index holds every host assembly given with `--screen_host_fa`. For
   the cockle, V1.2 together with both haplotypes of xbCerEdul1.1 calls more of the
   host than V1.2 alone (section 3).

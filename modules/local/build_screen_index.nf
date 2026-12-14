@@ -7,13 +7,14 @@
  * heterozygous, divergent host; -I 16G keeps the whole reference in one index
  * part, so every contig is compared with all of it at once.
  *
- * Built once per run. Pass --screen_idx to reuse an index built before.
+ * Published to --refdir, like the other indexes, so a later run can reuse it
+ * with --screen_idx instead of building it again.
  */
 process BUILD_SCREEN_INDEX {
     tag "screen index"
 
     input:
-    path host_fa
+    path host_fa, stageAs: 'host_??/*'
     path human_fa
 
     output:

@@ -38,7 +38,7 @@ workflow CAMI {
     else if( params.step == 'PROFILE' && params.mode == 'contigs' ) {
         // The host and human indexes are needed only when reads are filtered
         // before assembly; otherwise nothing should demand that they exist.
-        def filtered = params.contigs_reads == 'nonhost'
+        def filtered = params.assembly_reads == 'nonhost'
         def fastas   = params.screen_idx ? [[], []] : screenFastas()
         ASSEMBLE_CONTIGS(
             channel.value( filtered ? existingHostIdx() : [] ),
@@ -62,7 +62,13 @@ workflow CAMI {
         ref = PREPARE_REFERENCE()
         FETCH_BAM_ONLY( false )
         if( params.mode == 'contigs' )
-            ASSEMBLE_CONTIGS( ref.host, ref.human, ref.host_fasta, ref.human_fasta )
+            ASSEMBLE_CONTIGS(
+                ref.host, ref.human,
+                params.screen_host_fa  ? channel.value( (params.screen_host_fa as String).split(',')*.trim().collect { f -> file(f, checkIfExists: true) } )
+                                       : ref.host_fasta,
+                params.screen_human_fa ? channel.value( file(params.screen_human_fa as String, checkIfExists: true) )
+                                       : ref.human_fasta
+            )
         else
             PROFILE_MICROBIOME( ref.host, ref.human )
         // STATS is deliberately NOT chained here. It is an analysis step whose

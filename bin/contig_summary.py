@@ -19,7 +19,7 @@ Column definitions:
   unit, n_samples, members   the unit and the samples assembled in it
   raw_pairs, trimmed_pairs   fastp, before and after filtering, summed over members
   assembled_pairs            pairs given to MEGAHIT (after host and human
-                             removal when --contigs_reads nonhost)
+                             removal when --assembly_reads nonhost)
   contigs, bp, N50, longest  all contigs, MEGAHIT minimum length (200 bp)
   *_1k                       contigs of at least 1,000 bp
   nonhost_*                  contigs the screen did not assign to host or human
