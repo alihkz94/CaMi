@@ -41,6 +41,23 @@ raw reads
 results/
 ```
 
+This is the reads mode, the default. `--mode contigs` assembles each sample
+instead:
+
+```
+raw reads
+   |  01  trim, as above
+   |  13  assemble each sample                         MEGAHIT
+   |  14  label each contig host, human or non-host    minimap2 + coverage/identity filter
+   |  16  assembly statistics and genes                QUAST + Prodigal
+   v  15  one table for the run
+```
+
+By default the contigs mode assembles every trimmed read, host included;
+`--assembly_reads nonhost` removes host and human reads first (steps 02 and 03).
+See [docs/methods.md](docs/methods.md#10-the-contigs-mode---mode-contigs) for
+what each choice costs and recovers.
+
 The microbial fraction is under 1 % of the reads, so small changes to a filter
 change the answer. The thresholds were calibrated against a false-positive floor
 — see [docs/methods.md](docs/methods.md) before changing them.
@@ -93,7 +110,8 @@ Combine one executor with one software profile, e.g. `-profile singularity,slurm
 | | `conda` |
 
 `test` runs a small check. `mpi_bremen` is the site the study was run on, kept as
-an example of a cluster with node-local storage.
+an example of a cluster with node-local storage; `mpi_bremen_share` is the same
+cluster with the data on a shared file system.
 
 Use `singularity` for published work: a conda solve re-resolves dependencies at
 install time, while an image is the same on every machine.
@@ -104,7 +122,7 @@ install time, while an image is the same on every machine.
 |---|---|
 | `REFERENCE` | download the genomes and build the indexes (~40 min, once) |
 | `FETCH_BAM` | recover runs that ENA holds only as BAM — the ENA route only; skipped when there is no such manifest |
-| `PROFILE` | the analysis |
+| `PROFILE` | the analysis: read classification (`--mode reads`) or assembly (`--mode contigs`) |
 | `STATS` | the paired differential abundance test |
 | `all` | the first three, in order |
 

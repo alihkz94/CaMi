@@ -165,6 +165,45 @@ To confirm the detections of a run that has already finished, repeat its
 and `-resume`. Only the confirmation runs; it reads Kaiju's per-read output from
 `work/`.
 
+## Modes
+
+`--mode` chooses what PROFILE does with the trimmed reads.
+
+| Mode | What it does | Results |
+|---|---|---|
+| `reads` (default) | removes host, human and duplicate reads, then classifies the reads with Kraken 2, Bracken and Kaiju | `01`–`12` |
+| `contigs` | assembles each sample with MEGAHIT and labels each contig host, human or non-host | `01`, `13`–`15` |
+
+```bash
+nextflow run alihkz94/CaMi -profile singularity,slurm \
+    --dataRoot /path/to/cohort --input /path/to/fastq \
+    --mode contigs --step PROFILE -resume
+```
+
+Co-assembly pools the reads of several samples, for example all samples of one
+site and year, so that genomes too thin to assemble in any one sample can still
+be assembled. Give the groups as a table:
+
+```csv
+sample,group
+ELCE18_228F,EL_2018
+ELCE18_230F,EL_2018
+HSCE17_1532F,HS_2017
+```
+
+and add `--coassembly_groups groups.csv`. Each group is one assembly unit next
+to the samples; contigs are named `<unit>__k141_<n>`, and every result table has
+one row per unit.
+
+The trimming step is shared. A run in one mode followed by `-resume` in the
+other, with the same `--dataRoot`, reuses it. `--step STATS` needs the reads
+mode.
+
+The contigs mode needs the host and human genomes that `--step REFERENCE`
+downloads, for its screen index; `--screen_idx` takes an index built before
+instead. With `--assembly_reads nonhost` it also needs the host and human indexes,
+as the reads mode does.
+
 ## Options
 
 | Option | What it does |
@@ -185,6 +224,22 @@ and `-resume`. Only the confirmation runs; it reads Kaiju's per-read output from
 | `--require_md5ok false` | process runs without a verified checksum |
 | `--container_dir PATH` | run from prebuilt `.sif` files instead of pulling |
 | `--stats_max_tier N` | how confounded a tumour/host pair may be (see statistics.md) |
+| `--mode contigs` | assemble each sample instead of classifying reads. Default: `reads` |
+| `--assembly_reads` | `trimmed` (default): assemble every trimmed read. `nonhost`: remove host and human reads first (methods.md, section 10) |
+| `--megahit_cpus`, `--megahit_mem_gb` | MEGAHIT threads and memory. Default: 32 and 128 GB; memory doubles on each retry |
+| `--coassembly_groups FILE` | a CSV/TSV with columns `sample,group`: one co-assembly per group, from all its samples' reads, in addition to the per-sample assemblies |
+| `--per_sample_assembly false` | with `--coassembly_groups`, skip the per-sample assemblies |
+| `--coassembly_cpus`, `--coassembly_mem_gb` | co-assembly threads and memory. Default: 64 and 1024 GB; memory doubles on each retry |
+| `--megahit_min_contig_len N` | shortest contig MEGAHIT reports. Default: 200 (the MEGAHIT default) |
+| `--megahit_presets`, `--megahit_args` | passed to MEGAHIT as given. Default: none, MEGAHIT defaults |
+| `--megahit_checkpoint_dir PATH` | where assemblies run, so a retry can continue. Default: `<dataRoot>/checkpoints/megahit` |
+| `--screen_idx PATH` | a minimap2 asm20 index for the contig screen; host names as they are, human names prefixed `hs\|`. Unset = built by the run |
+| `--screen_host_fa A,B` | host genomes for the screen index. Default: the one `--step REFERENCE` downloads. The built index is written to `--refdir` |
+| `--screen_human_fa PATH` | human genome for the screen index. Default: the one `--step REFERENCE` downloads |
+| `--screen_min_cov`, `--screen_min_ident` | the contig screen rule. Default: 0.50 and 0.90 |
+| `--nonhost_min_len N` | shortest non-host contig written to `nonhost_min<N>.fa.gz`. Default: 1000 |
+| `--run_quast false` | skip QUAST and Prodigal after the screen. Default: `true` |
+| `--quast_min_contig N` | shortest contig QUAST counts in the `all` set. Default: 500 (the QUAST default) |
 
 Booleans need an explicit value: `--run_kaiju false`, not `--run_kaiju`.
 

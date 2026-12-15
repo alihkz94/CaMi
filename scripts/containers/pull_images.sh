@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-# pull_images.sh — fetch the five CaMi images once, up front
+# pull_images.sh — fetch the seven CaMi images once, up front
 # -----------------------------------------------------------------------------
 # TWO REASONS TO RUN THIS RATHER THAN LET NEXTFLOW PULL:
 #
@@ -33,7 +33,7 @@ set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(cd "$HERE/../.." && pwd)"
 CONF="$REPO/conf/containers.config"
-GROUPS=(fetch qc align classify confirm stats)
+GROUPS=(fetch qc align classify confirm stats assemble)
 
 read_conf() {
     local key="$1"

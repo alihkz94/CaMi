@@ -51,7 +51,7 @@ jobs:
         # profile ORDER decides which params win.
         run: |
           set -euo pipefail
-          for p in standard local slurm sge lsf conda test mpi_bremen \
+          for p in standard local slurm sge lsf conda test mpi_bremen mpi_bremen_share \
                    singularity apptainer docker podman \
                    singularity,slurm apptainer,slurm docker,local \
                    test,singularity mpi_bremen,singularity; do

@@ -214,6 +214,7 @@ def scanFastqDir() {
     def rows = []
     def bad  = []
     def skipped = []
+    def paired  = [] as Set    // read-2 files matched to a read 1
     dir.list().sort().each { String fname ->
         def m = fname =~ mate1
         if( !m.matches() ) {
@@ -232,8 +233,12 @@ def scanFastqDir() {
         def r1 = dir.resolve(fname)
         def r2 = dir.resolve(mate)
         if( !r2.exists() ) { bad << "${fname}  (expected mate ${mate})" ; return }
+        paired << mate
         rows << [ checkSampleName(stem, "--input ${dir}"), r1, r2, [:] ]
     }
+    // Read-2 files fail the read-1 pattern by design. Only those without a read 1
+    // are unrecognized; the others were paired above and are not worth a warning.
+    skipped = skipped.findAll { f -> !paired.contains(f) }
 
     if( bad )
         error "--input ${dir}: ${bad.size()} read-1 file(s) have no matching read 2:\n" +
@@ -467,10 +472,120 @@ def wantedSet() {
  * error arrives while the person who caused it is still watching.
  */
 def checkLocation() {
+    checkMode()
     checkScratch()
     checkInputs()
     checkKaijuInputs()
     checkConfirmInputs()
+}
+
+/*
+ * --mode and the contigs-mode settings, checked before anything is submitted.
+ *
+ * Kaiju, the confirmation and STATS work on read classifications, which the
+ * contigs mode does not make. STATS is refused outright; --run_kaiju and
+ * --run_confirm are simply not used, because run_kaiju is true by default and
+ * an error for a default nobody set would only be noise.
+ */
+def checkMode() {
+    if( !(params.mode in ['reads', 'contigs']) )
+        error "--mode must be 'reads' or 'contigs', not '${params.mode}'."
+    if( params.mode != 'contigs' )
+        return
+    if( params.step == 'STATS' )
+        error """
+        --step STATS tests read classifications, which --mode contigs does not make.
+        Run it with --mode reads (the default).
+        """.stripIndent()
+    if( !(params.assembly_reads in ['trimmed', 'nonhost']) )
+        error "--assembly_reads must be 'trimmed' or 'nonhost', not '${params.assembly_reads}'."
+    if( !(params.step in ['PROFILE', 'all']) )
+        return
+    if( !asBool(params.per_sample_assembly) && !params.coassembly_groups )
+        error "--per_sample_assembly false needs --coassembly_groups: nothing would be assembled."
+    if( params.coassembly_groups )
+        coassemblyGroups()   // fails here on a malformed file
+    if( params.screen_idx && !file(params.screen_idx as String).exists() )
+        error "--screen_idx does not exist: ${params.screen_idx}"
+    if( !params.screen_idx && params.step == 'PROFILE' )
+        screenFastas()       // fails here, naming the missing file
+    // Created here, in the head, so that a container engine can bind it
+    // (conf/containers.config binds only directories that exist).
+    file(params.megahit_checkpoint_dir as String).mkdirs()
+    if( !((params.quast_min_contig as String).isInteger()) || (params.quast_min_contig as int) < 0 )
+        error "--quast_min_contig must be a whole number of bp, not '${params.quast_min_contig}'."
+    log.info "Mode contigs: MEGAHIT on ${params.assembly_reads} reads, checkpoints in ${params.megahit_checkpoint_dir}." +
+             ( asBool(params.run_quast) ? ' QUAST after the screen.' : ' QUAST left out (--run_quast false).' )
+}
+
+/*
+ * --coassembly_groups: a CSV or TSV with the columns sample,group (header
+ * required, other columns ignored) -> [sample: group]. A group name must not be
+ * a sample name, because units share one namespace in the results.
+ */
+def coassemblyGroups() {
+    def f = file(params.coassembly_groups as String)
+    if( !f.exists() )
+        error "--coassembly_groups does not exist: ${params.coassembly_groups}"
+    def lines = f.readLines().findAll { l -> l?.trim() && !l.trim().startsWith('#') }
+    if( lines.size() < 2 )
+        error "--coassembly_groups has no rows below its header: ${f}"
+    def sep = lines[0].contains('\t') ? '\t' : ','
+    def header = lines[0].split(sep, -1)*.trim()*.toLowerCase()
+    def si = header.indexOf('sample'); def gi = header.indexOf('group')
+    if( si < 0 || gi < 0 )
+        error "--coassembly_groups needs the columns 'sample' and 'group': ${f}"
+    def groups = [:]
+    lines.drop(1).eachWithIndex { line, i ->
+        def c = line.split(sep, -1)*.trim()
+        def where = "--coassembly_groups ${f} line ${i + 2}"
+        def sample = checkSampleName( c[si], where )
+        def group  = checkSampleName( c[gi], where )
+        if( groups.containsKey(sample) && groups[sample] != group )
+            error "${where}: ${sample} is in two groups (${groups[sample]}, ${group})."
+        groups[sample] = group
+    }
+    def clash = groups.values().toSet().intersect( groups.keySet() )
+    if( clash )
+        error "--coassembly_groups: group name(s) equal to a sample name: ${clash}"
+    return groups
+}
+
+/*
+ * The groups against the samples actually read. A group may not share a name
+ * with any input sample (they would share a checkpoint and file names), and a
+ * grouped sample that is not among the inputs is reported, because the group
+ * is then assembled without it.
+ */
+def checkGroupsAgainstInputs( List samples ) {
+    def groups = coassemblyGroups()
+    def clash = groups.values().toSet().intersect( samples.toSet() )
+    if( clash )
+        error "--coassembly_groups: group name(s) equal to an input sample name: ${clash}"
+    def absent = groups.keySet().findAll { s -> !samples.contains(s) }
+    if( absent )
+        log.warn "--coassembly_groups: ${absent.size()} grouped sample(s) are not among the inputs " +
+                 "and are left out of their group: ${absent.take(10).join(', ')}" + ( absent.size() > 10 ? ', ...' : '' )
+}
+
+/*
+ * The genomes the contig screen index is built from: [ [host fasta, ...], human ].
+ * By default the two that --step REFERENCE downloads; --screen_host_fa takes a
+ * comma-separated list, for a host with more than one assembly.
+ */
+def screenFastas() {
+    def hostList = params.screen_host_fa ? (params.screen_host_fa as String).split(',')*.trim()
+                                         : [ "${params.refdir}/cockle_V1.2.fa.gz" ]
+    def human    = params.screen_human_fa ?: "${params.refdir}/GRCh38.primary.fa.gz"
+    def missing  = (hostList + [human]).findAll { f -> !file(f as String).exists() }
+    if( missing )
+        error """
+        The contig screen needs these genomes, which do not exist:
+          ${missing.join('\n          ')}
+        Run --step REFERENCE first, or set --screen_host_fa / --screen_human_fa,
+        or give a ready index with --screen_idx.
+        """.stripIndent()
+    return [ hostList.collect { f -> file(f as String) }, file(human as String) ]
 }
 
 /*
@@ -548,7 +663,7 @@ def checkScratch() {
  * --step PROFILE with kaiju_db unset is the expected mistake, not an exotic one.
  */
 def checkKaijuInputs() {
-    if( !asBool(params.run_kaiju) || !(params.step in ['PROFILE', 'all']) )
+    if( !asBool(params.run_kaiju) || !(params.step in ['PROFILE', 'all']) || params.mode == 'contigs' )
         return
     def missing = ['kaiju_db', 'kaiju_nodes', 'kaiju_names'].findAll { k ->
         !params[k] || !file(params[k] as String).exists()
@@ -575,7 +690,7 @@ def checkKaijuInputs() {
  * current NCBI taxdump. Missing any of them would surface only after profiling.
  */
 def checkConfirmInputs() {
-    if( !asBool(params.run_confirm) || !(params.step in ['PROFILE', 'all']) )
+    if( !asBool(params.run_confirm) || !(params.step in ['PROFILE', 'all']) || params.mode == 'contigs' )
         return
     def problems = []
     if( !asBool(params.run_kaiju) )

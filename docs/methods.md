@@ -375,3 +375,105 @@ starts cold. A job that reads nt once and stays alive for the duration (e.g.
 `--mem=760G`, `cat nt.* > /dev/null`, then `sleep`) keeps nt cached, and the
 BLAST tasks read it without being charged for it. For the cockle cohort that is
 ~24 h of BLAST cold against ~6 h warm, before running chunks in parallel.
+
+## 10. The contigs mode (`--mode contigs`)
+
+The reads mode classifies each read on its own. The contigs mode assembles each
+sample with MEGAHIT first, so that genomes can be read as contigs: longer
+sequences that carry genes, give GC and coverage per contig, and can later be
+binned.
+
+```
+raw reads
+   |  01  trim (the same SUBSAMPLE_TRIM as the reads mode)
+   |  02  remove host reads        only with --assembly_reads nonhost
+   |  03  remove human reads       only with --assembly_reads nonhost
+   |  13  assemble each sample     MEGAHIT (and each co-assembly group, if given)
+   |  14  label each contig        host / human / non-host
+   |  16  measure each assembly    QUAST + Prodigal (--run_quast false leaves it out)
+   v  15  one table for the run
+```
+
+### Which reads to assemble
+
+`--assembly_reads trimmed` (the default) assembles every trimmed read, host and
+human included. `--assembly_reads nonhost` removes host and human reads first,
+with the rule of section 2. Both were compared on six cockle samples (four
+hemolymph WGA, one native hemolymph, one native foot), assembled with MEGAHIT
+1.2.9 and metaSPAdes 4.3.0. A contig counted as supported microbial sequence when
+Kraken 2 (PlusPF) and Kaiju (nr_euk) agreed on a prokaryote or virus, or one of
+them was confident on its own.
+
+| sample | MEGAHIT, host kept | MEGAHIT, host removed |
+|---|---|---|
+| ELCE18_238H | 43.7 | 43.5 |
+| EPCE18_827H | 12.4 | 12.3 |
+| EPCE18_849H | 5.0 | 4.9 |
+| EUCE18_990F | 2.6 | 2.2 |
+| ELCE18_240H | 0.9 | 0.5 |
+| EUCE18_1018H | 0.5 | 0.1 |
+
+Supported microbial sequence (Mbp, contigs of at least 1 kb). Removing host
+reads lost none of it. Keeping host reads added a small surplus (0.1–0.4 Mbp),
+which has to be inspected before it is counted.
+
+The cost is very different. Host-kept MEGAHIT took 1.8–7.4 h per sample (69–302
+CPU-h, peak 13–73 GB with 48 threads, 16–92 Gbp of reads); host-removed MEGAHIT
+took 1–9 minutes and under 3 GB.
+
+### What "non-host" means after the screen
+
+CONTIG_SCREEN aligns every contig with minimap2 (asm20) to the host and human
+genomes, and calls it host or human when blocks of at least 90 % identity cover
+at least half of it: the read rule of section 2, applied to contigs.
+
+A contig the screen does not call host is **not** therefore microbial. In the
+host-kept assemblies above, 20–90 Mbp per sample stayed "non-host" but had no
+confident taxonomy, and its GC (0.355–0.37) is that of the cockle. It is most
+likely cockle sequence that the references lack: a heterozygous genome has
+haplotypes no single assembly holds. The host-removed assemblies carry much less
+of it, because the reads were already filtered against the same references.
+Classify the non-host contigs (Kraken 2 and Kaiju, as in the reads mode) before
+reading them as microbes.
+
+### Assembly statistics and genes
+
+QUAST (no reference) measures each unit twice: all contigs of at least
+`--quast_min_contig` bp, and the non-host contigs of at least `--nonhost_min_len`
+bp. Prodigal (`-p meta`) predicts genes on the non-host set only. QUAST's own
+gene finder, GeneMark, needs a license key, and a prokaryotic gene caller says
+nothing about host contigs.
+
+Length statistics alone rank these assemblies wrongly. Across the 24 benchmark
+assemblies above, the host-kept arm has more non-host bp and a higher non-host
+N50 than the host-removed arm in four of six samples, while recovering the same
+supported microbial sequence; the surplus is host-like.
+
+Coding density (gene bp / contig bp) separates the two without a database. Over
+the same 24 assemblies it tracks the share of non-host sequence that Kraken 2 and
+Kaiju support as microbial (Pearson r = 0.994, Spearman rho = 0.977, n = 24):
+about 0.19 where none of it is supported, about 0.93 where all of it is. A
+non-host set with a density near 0.2 is mostly host sequence the references lack,
+whatever its N50.
+
+### Settings
+
+- No deduplication before assembly. MEGAHIT drops k-mers seen once, so removing
+  duplicate pairs would lower the coverage of the rarest genomes.
+- MEGAHIT defaults (k 21–141, minimum contig 200 bp). `--megahit_presets` and
+  `--megahit_args` pass through.
+- Contig names are prefixed with the unit (`<unit>__k141_123`), so contigs of
+  several samples or groups can be pooled.
+- Co-assembly (`--coassembly_groups`) gives MEGAHIT all reads of a group at once.
+  It can assemble genomes that are too thin in each sample alone, at the price of
+  mixing strains and losing the per-sample view, which then has to come from
+  mapping each sample's reads back. Whether it pays off here is being tested on
+  two site-years; this section will give the result.
+- minimap2 runs with `--no-hash-name`. By default it breaks ties between equally
+  good alignments with a hash of the contig name, and contig names carry the
+  unit. In a test, 2 of 4,398 identical contigs in two units were labeled host in
+  one and non-host in the other; without the name hash the label depends on the
+  sequence alone.
+- The screen index holds every host assembly given with `--screen_host_fa`. For
+  the cockle, V1.2 together with both haplotypes of xbCerEdul1.1 calls more of the
+  host than V1.2 alone (section 3).

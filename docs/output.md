@@ -18,8 +18,16 @@ results/
 ├── 10_pairs/            --step STATS: the tumour/matched-host pairs and tiers
 ├── 11_paired_test/      --step STATS: the differential abundance results
 ├── 12_confirmation/     every detection checked by Kaiju and BLAST — ONLY with --run_confirm
+├── 13_megahit/          --mode contigs: one assembly per sample or co-assembly group (MEGAHIT)
+├── 14_contig_screen/    --mode contigs: each contig labeled host, human or non-host
+├── 15_contig_summary/   --mode contigs: one table for every assembly unit
+├── 16_quast/            --mode contigs: QUAST and genes per unit — absent with --run_quast false
 └── pipeline_info/       run reports from Nextflow
 ```
+
+`--mode reads` (the default) writes 01 to 12. `--mode contigs` writes 01, then
+13 to 16; it writes 02 and 03 only with `--assembly_reads nonhost`, and 16 only
+with `--run_quast true` (the default).
 
 Directory `07_kaiju` is absent with `--run_kaiju false`. The number stays
 reserved, so the same step always has the same number. Directories 09 to 11 appear
@@ -171,6 +179,63 @@ no close reference, not that the taxon is absent.
 
 `ncbi_name` is the current NCBI name of the taxon. `kraken_name` is the name in
 the Kraken 2 database, which can be older.
+
+## 13_megahit
+
+`--mode contigs` only. One set of files per unit: a sample, or a co-assembly
+group of `--coassembly_groups`. Files in 13 to 15 are named by unit.
+
+| File | Content |
+|---|---|
+| `<unit>.contigs.fa.gz` | the contigs, named `<unit>__k141_<n>`; the MEGAHIT header (flag, multi = k-mer depth, len) is kept |
+| `<unit>.megahit_input.tsv` | the samples assembled in the unit, and the read pairs MEGAHIT read |
+| `<unit>.megahit.log` | the MEGAHIT log |
+| `<unit>.megahit_options.json` | every MEGAHIT setting, as MEGAHIT recorded it |
+| `<unit>.megahit.versions.txt` | the MEGAHIT version |
+
+## 14_contig_screen
+
+| File | Content |
+|---|---|
+| `<unit>.contig_classes.tsv.gz` | per contig: length, GC, share covered by host and by human alignments, class (`host`, `human`, `nonhost`) |
+| `<unit>.contig_stats.tsv` | contigs, bp, N50, L50 and longest contig for all / non-host / host / human contigs, at minimum lengths 0, 1,000 and 2,500 bp |
+| `<unit>.nonhost_min1000.fa.gz` | non-host contigs of at least `--nonhost_min_len` bp |
+| `<unit>.screen.paf.gz` | the minimap2 alignments the classes come from |
+
+When the run builds the screen index, `screen.asm20.mmi` and its checksums
+(`screen.asm20.md5`) are written to `--refdir`, for reuse with `--screen_idx`.
+
+`nonhost` means "not called host or human", not "microbial": see
+[methods.md, section 10](methods.md#10-the-contigs-mode---mode-contigs).
+
+## 15_contig_summary
+
+| File | Content |
+|---|---|
+| `contigs_summary.tsv` | one row per unit: its samples, read pairs (raw and trimmed summed over them, assembled), contig statistics, non-host, host and human bp in contigs of at least 1 kb, and three QUAST/Prodigal columns for the non-host contigs. Columns are defined in `bin/contig_summary.py` |
+| `contig_stats_long.tsv` | every `contig_stats.tsv` in one table |
+| `quast_summary.tsv` | every `<unit>.quast_summary.tsv` in one table — only with `--run_quast true` |
+| `sample_accession_map.tsv` | which input each sample came from |
+
+A unit whose assembly or screen failed after its retries is absent from these
+tables and listed in `pipeline_info/trace.txt`. A sample that failed before a
+co-assembly is missing from that group's `members`.
+
+## 16_quast
+
+Written unless `--run_quast false`. QUAST runs without a reference, twice per
+unit: on all contigs of at least `--quast_min_contig` bp, and on the non-host
+contigs of at least `--nonhost_min_len` bp.
+
+| File | Content |
+|---|---|
+| `<unit>.quast_summary.tsv` | two rows (`all`, `nonhost`): contigs, bp, largest, N50, N90, auN, L50, L90, GC, contigs and bp at 10 kb and 50 kb, and for `nonhost` the Prodigal genes, complete genes, genes per Mbp and coding density. Columns are defined in `bin/quast_summary.py` |
+| `<unit>.quast/{all,nonhost}/` | the QUAST output, including `report.html` and `report.pdf` |
+| `<unit>.nonhost_genes.gff.gz` | the Prodigal genes of the non-host contigs |
+| `<unit>.quast.versions.txt` | the QUAST and Prodigal versions |
+
+Coding density (gene bp / contig bp) tells host-like from microbial sequence
+without a database: see [methods.md, section 10](methods.md#10-the-contigs-mode---mode-contigs).
 
 ## pipeline_info
 

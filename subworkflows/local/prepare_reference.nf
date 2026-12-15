@@ -35,6 +35,8 @@ workflow PREPARE_REFERENCE {
     human_idx = mm2_idx.filter { f -> f.name.startsWith('GRCh38') }
 
     emit:
-    host  = host_idx.collect()
-    human = human_idx.first()
+    host        = host_idx.collect()
+    human       = human_idx.first()
+    host_fasta  = cockle_fa.first()   // for the contig screen index (--mode contigs)
+    human_fasta = human_fa.first()
 }
