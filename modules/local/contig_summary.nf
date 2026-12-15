@@ -10,10 +10,12 @@ process CONTIG_SUMMARY {
     path stats
     path input_stats
     path fastp_json
+    path quast          // <unit>.quast_summary.tsv; empty with --run_quast false
 
     output:
     path "contigs_summary.tsv",   emit: summary
     path "contig_stats_long.tsv"
+    path "quast_summary.tsv",     optional: true
 
     script:
     """

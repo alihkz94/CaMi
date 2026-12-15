@@ -5,6 +5,8 @@
  *                  -> MEGAHIT                          one assembly per sample
  *                  -> MEGAHIT_COASSEMBLY               one per group of --coassembly_groups
  *                  -> CONTIG_SCREEN                    host / human / non-host per contig
+ *                  -> QUAST                            statistics and genes per unit
+ *                                                      (--run_quast false leaves it out)
  *                  -> CONTIG_SUMMARY                   one table for the run
  *
  * The trimming step is the same process as in the reads mode, with the same
@@ -27,6 +29,7 @@ include { MEGAHIT            } from '../../modules/local/megahit'
 include { MEGAHIT as MEGAHIT_COASSEMBLY } from '../../modules/local/megahit'
 include { BUILD_SCREEN_INDEX } from '../../modules/local/build_screen_index'
 include { CONTIG_SCREEN      } from '../../modules/local/contig_screen'
+include { QUAST              } from '../../modules/local/quast'
 include { CONTIG_SUMMARY     } from '../../modules/local/contig_summary'
 include { resolveInputs      } from '../../lib/helpers'
 include { coassemblyGroups   } from '../../lib/helpers'
@@ -99,9 +102,17 @@ workflow ASSEMBLE_CONTIGS {
 
     CONTIG_SCREEN( contigs, screen_idx )
 
+    quast_tables = channel.empty()
+    if( asBool(params.run_quast) ) {
+        // A unit CONTIG_SCREEN dropped has no nonhost file and drops out here too.
+        QUAST( contigs.join( CONTIG_SCREEN.out.nonhost ) )
+        quast_tables = QUAST.out.summary
+    }
+
     CONTIG_SUMMARY(
         CONTIG_SCREEN.out.stats.collect(),
         input_stats.collect(),
-        SUBSAMPLE_TRIM.out.qc.collect()
+        SUBSAMPLE_TRIM.out.qc.collect(),
+        quast_tables.collect().ifEmpty( [] )
     )
 }

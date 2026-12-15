@@ -512,7 +512,10 @@ def checkMode() {
     // Created here, in the head, so that a container engine can bind it
     // (conf/containers.config binds only directories that exist).
     file(params.megahit_checkpoint_dir as String).mkdirs()
-    log.info "Mode contigs: MEGAHIT on ${params.assembly_reads} reads, checkpoints in ${params.megahit_checkpoint_dir}."
+    if( !((params.quast_min_contig as String).isInteger()) || (params.quast_min_contig as int) < 0 )
+        error "--quast_min_contig must be a whole number of bp, not '${params.quast_min_contig}'."
+    log.info "Mode contigs: MEGAHIT on ${params.assembly_reads} reads, checkpoints in ${params.megahit_checkpoint_dir}." +
+             ( asBool(params.run_quast) ? ' QUAST after the screen.' : ' QUAST left out (--run_quast false).' )
 }
 
 /*

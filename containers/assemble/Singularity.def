@@ -47,4 +47,4 @@ From: mambaorg/micromamba:2.3.2-debian12-slim
 %test
     set -eu
     export PATH=/opt/conda/bin:\$PATH
-    megahit --version; minimap2 --version; pigz --version; python3 -V
+    megahit --version; minimap2 --version; quast.py --version; prodigal -v; pigz --version; python3 -V

@@ -24,7 +24,7 @@ process CONTIG_SCREEN {
     output:
     path "${unit}.contig_stats.tsv", emit: stats
     path "${unit}.contig_classes.tsv.gz"
-    path "${unit}.nonhost_min${params.nonhost_min_len}.fa.gz", emit: nonhost
+    tuple val(unit), path("${unit}.nonhost_min${params.nonhost_min_len}.fa.gz"), emit: nonhost
     path "${unit}.screen.paf.gz"
 
     script:

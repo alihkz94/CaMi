@@ -13,7 +13,9 @@ non-host. The cases that matter:
   below threshold    40% covered stays non-host
 
 contig_summary.py then turns the per-sample tables, the fastp JSON and the
-MEGAHIT input count into one row per sample.
+MEGAHIT input count into one row per sample. quast_summary.py turns a QUAST
+report and Prodigal genes into the per-unit QUAST table; a unit with no nonhost
+contig still gets its row.
 
 RUN:  python3 -m unittest discover -s tests
 =============================================================================
@@ -31,6 +33,11 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
 SCREEN = REPO / "bin" / "screen_contigs.py"
 SUMMARY = REPO / "bin" / "contig_summary.py"
+QUAST_SUMMARY = REPO / "bin" / "quast_summary.py"
+
+QUAST_HEADER = ["Assembly", "# contigs", "Total length", "Largest contig", "N50", "N90", "auN",
+                "L50", "L90", "GC (%)", "# contigs (>= 10000 bp)", "Total length (>= 10000 bp)",
+                "# contigs (>= 50000 bp)", "Total length (>= 50000 bp)"]
 
 CONTIGS = {
     "s1__k141_1": "ACGT" * 500,    # 2000 bp, host: 1200 bp covered at 99%
@@ -117,6 +124,65 @@ class ContigScreen(unittest.TestCase):
         self.assertEqual(row["raw_pairs"], "1300")
         self.assertEqual(row["trimmed_pairs"], "1150")
         self.assertEqual(row["assembled_pairs"], "1150")
+
+
+    def write_quast(self, cset, values):
+        d = self.d / "s1.quast" / cset
+        d.mkdir(parents=True)
+        (d / "transposed_report.tsv").write_text(
+            "\t".join(QUAST_HEADER) + "\n" + "\t".join(["s1"] + [str(v) for v in values]) + "\n")
+
+    def run_quast_summary(self, gff_lines):
+        with gzip.open(self.d / "s1.nonhost_genes.gff.gz", "wt") as fh:
+            fh.write("".join(gff_lines))
+        subprocess.run([sys.executable, str(QUAST_SUMMARY), "--unit", "s1", "--quast-dir", "s1.quast",
+                        "--gff", "s1.nonhost_genes.gff.gz", "--nonhost", "s1.nonhost_min1000.fa",
+                        "--all-min", "500", "--nonhost-min", "1000"], cwd=self.d, check=True)
+        lines = (self.d / "s1.quast_summary.tsv").read_text().splitlines()
+        return {r["contig_set"]: r for r in (dict(zip(lines[0].split("\t"), l.split("\t"))) for l in lines[1:])}
+
+    def test_quast_summary_genes_and_density(self):
+        self.write_quast("all", [4, 5800, 2000, 1600, 1000, 1500.0, 2, 4, 50.0, 0, 0, 0, 0])
+        self.write_quast("nonhost", [2, 2600, 1600, 1600, 1000, 1369.2, 1, 2, 50.0, 0, 0, 0, 0])
+        rows = self.run_quast_summary([
+            "# Sequence Data: seqnum=1;seqlen=1600;seqhdr=\"s1__k141_3\"\n",
+            "s1__k141_3\tProdigal_v2.6.3\tCDS\t1\t900\t50.0\t+\t0\tID=1_1;partial=00;\n",
+            "s1__k141_3\tProdigal_v2.6.3\tCDS\t1000\t1600\t20.0\t-\t0\tID=1_2;partial=01;\n",
+            "# Sequence Data: seqnum=2;seqlen=1000;seqhdr=\"s1__k141_4\"\n",
+        ])
+        self.assertEqual(rows["all"]["bp"], "5800")
+        self.assertEqual(rows["all"]["genes"], "")
+        self.assertEqual(rows["nonhost"]["N50"], "1600")
+        self.assertEqual(rows["nonhost"]["genes"], "2")
+        self.assertEqual(rows["nonhost"]["complete_genes"], "1")
+        self.assertEqual(rows["nonhost"]["coding_density"], f"{(900 + 601) / 2600:.4f}")
+        self.assertEqual(rows["nonhost"]["genes_per_Mbp"], f"{2 / 2600 * 1e6:.1f}")
+
+        # contig_summary.py stacks the table and adds the nonhost QUAST columns
+        subprocess.run([sys.executable, str(SUMMARY)], cwd=self.d, check=True)
+        self.assertEqual(len((self.d / "quast_summary.tsv").read_text().splitlines()), 3)
+        lines = (self.d / "contigs_summary.tsv").read_text().splitlines()
+        row = dict(zip(lines[0].split("\t"), lines[1].split("\t")))
+        self.assertEqual(row["nonhost_auN_1k"], "1369.2")
+        self.assertEqual(row["nonhost_coding_density"], f"{1501 / 2600:.4f}")
+
+    def test_quast_summary_without_nonhost_contigs(self):
+        # the screen left no nonhost contig: no QUAST report, empty gff, zero row
+        (self.d / "s1.nonhost_min1000.fa").write_text("")
+        self.write_quast("all", [4, 5800, 2000, 1600, 1000, 1500.0, 2, 4, 50.0, 0, 0, 0, 0])
+        rows = self.run_quast_summary([])
+        self.assertEqual(rows["nonhost"]["contigs"], "0")
+        self.assertEqual(rows["nonhost"]["bp"], "0")
+        self.assertEqual(rows["nonhost"]["N50"], "")
+        self.assertEqual(rows["nonhost"]["genes"], "0")
+        self.assertEqual(rows["nonhost"]["coding_density"], "")
+
+    def test_summary_without_quast_leaves_columns_blank(self):
+        subprocess.run([sys.executable, str(SUMMARY)], cwd=self.d, check=True)
+        self.assertFalse((self.d / "quast_summary.tsv").exists())
+        lines = (self.d / "contigs_summary.tsv").read_text().splitlines()
+        row = dict(zip(lines[0].split("\t"), lines[1].split("\t")))
+        self.assertEqual(row["nonhost_coding_density"], "")
 
 
 if __name__ == "__main__":
