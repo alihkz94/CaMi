@@ -3,12 +3,13 @@
 quast_summary.py -- QUAST statistics and Prodigal genes of one unit, as one table
 
     quast_summary.py --unit U --quast-dir U.quast --gff U.nonhost_genes.gff.gz \\
-        --nonhost U.nonhost_min1000.fa.gz --all-min 500 --nonhost-min 1000
+        --contigs U.contigs.fa.gz --nonhost U.nonhost_min1000.fa.gz \\
+        --all-min 500 --nonhost-min 1000
 
 Reads
   <quast-dir>/{all,nonhost}/transposed_report.tsv   QUAST, one assembly each
   <gff>                                             Prodigal -p meta on the nonhost set
-  <nonhost>                                         the nonhost contigs (gzip or plain)
+  <contigs>, <nonhost>                              the contigs themselves (gzip or plain)
 
 Writes <unit>.quast_summary.tsv, two rows (contig_set all and nonhost):
   min_len                      the shortest contig counted
@@ -19,6 +20,8 @@ Writes <unit>.quast_summary.tsv, two rows (contig_set all and nonhost):
   genes_per_Mbp, coding_density   genes and gene bp per contig bp (nonhost only)
 
 A set without contigs (no QUAST report) gets zeros and blank N50 and the like.
+A set whose contigs are there but whose report is missing stops the run, because
+zeros would read as an empty assembly.
 """
 import argparse
 import csv
@@ -41,6 +44,14 @@ def opener(path):
     with open(path, 'rb') as fh:
         gz = fh.read(2) == b'\x1f\x8b'
     return gzip.open(path, 'rt') if gz else open(path)
+
+
+def has_contigs(path):
+    with opener(path) as fh:
+        for line in fh:
+            if line.startswith('>'):
+                return True
+    return False
 
 
 def quast_row(path):
@@ -81,15 +92,22 @@ def main():
     ap.add_argument('--unit', required=True)
     ap.add_argument('--quast-dir', required=True)
     ap.add_argument('--gff', required=True)
+    ap.add_argument('--contigs', required=True)
     ap.add_argument('--nonhost', required=True)
     ap.add_argument('--all-min', type=int, default=500)
     ap.add_argument('--nonhost-min', type=int, default=1000)
     a = ap.parse_args()
 
     rows = []
-    for cset, min_len in (('all', a.all_min), ('nonhost', a.nonhost_min)):
+    for cset, min_len, fasta in (('all', a.all_min, a.contigs),
+                                 ('nonhost', a.nonhost_min, a.nonhost)):
         r = {'unit': a.unit, 'contig_set': cset, 'min_len': min_len}
-        r.update(quast_row(os.path.join(a.quast_dir, cset, 'transposed_report.tsv')))
+        report = os.path.join(a.quast_dir, cset, 'transposed_report.tsv')
+        if not os.path.exists(report) and has_contigs(fasta):
+            raise SystemExit(
+                f'{a.unit}: {fasta} has contigs but {report} is missing; '
+                'QUAST did not run on the ' + cset + ' set')
+        r.update(quast_row(report))
         r.update({'genes': '', 'complete_genes': '', 'genes_per_Mbp': '', 'coding_density': ''})
         if cset == 'nonhost':
             n, complete, gene_bp = genes(a.gff)

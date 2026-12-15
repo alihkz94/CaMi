@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import gzip
 import json
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -34,6 +35,7 @@ REPO = Path(__file__).resolve().parents[1]
 SCREEN = REPO / "bin" / "screen_contigs.py"
 SUMMARY = REPO / "bin" / "contig_summary.py"
 QUAST_SUMMARY = REPO / "bin" / "quast_summary.py"
+QUAST_MODULE = REPO / "modules" / "local" / "quast.nf"
 
 QUAST_HEADER = ["Assembly", "# contigs", "Total length", "Largest contig", "N50", "N90", "auN",
                 "L50", "L90", "GC (%)", "# contigs (>= 10000 bp)", "Total length (>= 10000 bp)",
@@ -136,7 +138,8 @@ class ContigScreen(unittest.TestCase):
         with gzip.open(self.d / "s1.nonhost_genes.gff.gz", "wt") as fh:
             fh.write("".join(gff_lines))
         subprocess.run([sys.executable, str(QUAST_SUMMARY), "--unit", "s1", "--quast-dir", "s1.quast",
-                        "--gff", "s1.nonhost_genes.gff.gz", "--nonhost", "s1.nonhost_min1000.fa",
+                        "--gff", "s1.nonhost_genes.gff.gz", "--contigs", "s1.contigs.fa.gz",
+                        "--nonhost", "s1.nonhost_min1000.fa",
                         "--all-min", "500", "--nonhost-min", "1000"], cwd=self.d, check=True)
         lines = (self.d / "s1.quast_summary.tsv").read_text().splitlines()
         return {r["contig_set"]: r for r in (dict(zip(lines[0].split("\t"), l.split("\t"))) for l in lines[1:])}
@@ -176,6 +179,33 @@ class ContigScreen(unittest.TestCase):
         self.assertEqual(rows["nonhost"]["N50"], "")
         self.assertEqual(rows["nonhost"]["genes"], "0")
         self.assertEqual(rows["nonhost"]["coding_density"], "")
+
+    def test_quast_summary_stops_when_a_report_is_missing(self):
+        # contigs present but QUAST did not run: zeros would read as an empty
+        # assembly, so the step has to fail instead
+        self.write_quast("nonhost", [2, 2600, 1600, 1600, 1000, 1369.2, 1, 2, 50.0, 0, 0, 0, 0])
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.run_quast_summary([])
+
+    @unittest.skipUnless(shutil.which("pigz"), "pigz not available")
+    def test_has_contigs_reads_a_large_file(self):
+        # grep leaving the pipe early killed pigz with SIGPIPE, and pipefail
+        # turned that into "no contigs" on every file past a few kb
+        # the function as the module defines it, however it is written
+        fn = ("has_contigs()"
+              + QUAST_MODULE.read_text().split("has_contigs()", 1)[1].split("\n\n", 1)[0]
+              ).replace("\\$", "$")
+        big = self.d / "big.fa.gz"
+        with gzip.open(big, "wt") as fh:
+            for i in range(20000):
+                fh.write(f">c{i}\n{'ACGT' * 75}\n")
+        with gzip.open(self.d / "none.fa.gz", "wt") as fh:
+            fh.write("")
+        script = (f"set -euo pipefail\n{fn}\n"
+                  'for f in "$@"; do if has_contigs "$f"; then echo yes; else echo no; fi; done\n')
+        out = subprocess.run(["bash", "-c", script, "bash", "big.fa.gz", "none.fa.gz"],
+                             cwd=self.d, check=True, capture_output=True, text=True)
+        self.assertEqual(out.stdout.split(), ["yes", "no"])
 
     def test_summary_without_quast_leaves_columns_blank(self):
         subprocess.run([sys.executable, str(SUMMARY)], cwd=self.d, check=True)

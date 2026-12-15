@@ -30,7 +30,14 @@ process QUAST {
     def thresholds = '0,1000,2500,5000,10000,25000,50000'
     """
     set -euo pipefail
-    has_contigs() { pigz -dcf "\$1" | grep -q -m1 '^>'; }
+    # grep leaves the pipe early, which kills pigz with SIGPIPE; without the
+    # guard pipefail reports that as "no contigs" on every file large enough
+    # for pigz to still be writing.
+    has_contigs() {
+        local first
+        first=\$( { pigz -dcf "\$1" || true; } | head -n 1 ) || true
+        [[ \${first:0:1} == '>' ]]
+    }
 
     # QUAST stops with an error on a file without contigs; a unit whose screen
     # left no nonhost contig still gets its row, with zeros.
@@ -53,7 +60,8 @@ process QUAST {
     pigz -p ${task.cpus} ${unit}.nonhost_genes.gff
 
     quast_summary.py --unit ${unit} --quast-dir ${unit}.quast --gff ${unit}.nonhost_genes.gff.gz \\
-        --nonhost ${nonhost} --all-min ${params.quast_min_contig} --nonhost-min ${params.nonhost_min_len}
+        --contigs ${contigs} --nonhost ${nonhost} \\
+        --all-min ${params.quast_min_contig} --nonhost-min ${params.nonhost_min_len}
 
     { quast.py --version 2>&1 | tail -n 1; prodigal -v 2>&1 | grep -m1 Prodigal || true; } > ${unit}.quast.versions.txt
     """
