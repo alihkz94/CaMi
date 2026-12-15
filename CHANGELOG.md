@@ -10,6 +10,12 @@ Notable changes to CaMi. Versioning is semantic, and about reproducibility:
 
 ### Added
 
+- QUAST and Prodigal after the contig screen (`16_quast/`), on all contigs and
+  on the non-host contigs of each unit. Coding density of the non-host contigs
+  tracks the share Kraken 2 and Kaiju support as microbial, so it tells host-like
+  from microbial sequence without a database. `--run_quast false` leaves the step
+  out; `--quast_min_contig` sets the shortest contig QUAST counts.
+
 - `--mode contigs`: MEGAHIT assembly of each sample, a contig screen that labels
   every contig host, human or non-host, and one summary table for the run
   (`13_megahit/`, `14_contig_screen/`, `15_contig_summary/`). `--mode reads`
@@ -19,7 +25,7 @@ Notable changes to CaMi. Versioning is semantic, and about reproducibility:
 - `--coassembly_groups FILE` (sample,group): one co-assembly per group, beside
   or instead of (`--per_sample_assembly false`) the per-sample assemblies.
 - MEGAHIT retries continue from the last finished k (`--megahit_checkpoint_dir`).
-- `cami-assemble` image (MEGAHIT 1.2.9, minimap2 2.31).
+- `cami-assemble` image (MEGAHIT 1.2.9, minimap2 2.31, QUAST 5.3.0, Prodigal 2.6.3).
 - `mpi_bremen_share` site profile, for data on a shared file system.
 
 ### Fixed

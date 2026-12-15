@@ -238,6 +238,8 @@ as the reads mode does.
 | `--screen_human_fa PATH` | human genome for the screen index. Default: the one `--step REFERENCE` downloads |
 | `--screen_min_cov`, `--screen_min_ident` | the contig screen rule. Default: 0.50 and 0.90 |
 | `--nonhost_min_len N` | shortest non-host contig written to `nonhost_min<N>.fa.gz`. Default: 1000 |
+| `--run_quast false` | skip QUAST and Prodigal after the screen. Default: `true` |
+| `--quast_min_contig N` | shortest contig QUAST counts in the `all` set. Default: 500 (the QUAST default) |
 
 Booleans need an explicit value: `--run_kaiju false`, not `--run_kaiju`.
 

@@ -21,11 +21,13 @@ results/
 ├── 13_megahit/          --mode contigs: one assembly per sample or co-assembly group (MEGAHIT)
 ├── 14_contig_screen/    --mode contigs: each contig labeled host, human or non-host
 ├── 15_contig_summary/   --mode contigs: one table for every assembly unit
+├── 16_quast/            --mode contigs: QUAST and genes per unit — absent with --run_quast false
 └── pipeline_info/       run reports from Nextflow
 ```
 
 `--mode reads` (the default) writes 01 to 12. `--mode contigs` writes 01, then
-13 to 15; it writes 02 and 03 only with `--assembly_reads nonhost`.
+13 to 16; it writes 02 and 03 only with `--assembly_reads nonhost`, and 16 only
+with `--run_quast true` (the default).
 
 Directory `07_kaiju` is absent with `--run_kaiju false`. The number stays
 reserved, so the same step always has the same number. Directories 09 to 11 appear
@@ -210,13 +212,30 @@ When the run builds the screen index, `screen.asm20.mmi` and its checksums
 
 | File | Content |
 |---|---|
-| `contigs_summary.tsv` | one row per unit: its samples, read pairs (raw and trimmed summed over them, assembled), contig statistics, and non-host, host and human bp in contigs of at least 1 kb. Columns are defined in `bin/contig_summary.py` |
+| `contigs_summary.tsv` | one row per unit: its samples, read pairs (raw and trimmed summed over them, assembled), contig statistics, non-host, host and human bp in contigs of at least 1 kb, and three QUAST/Prodigal columns for the non-host contigs. Columns are defined in `bin/contig_summary.py` |
 | `contig_stats_long.tsv` | every `contig_stats.tsv` in one table |
+| `quast_summary.tsv` | every `<unit>.quast_summary.tsv` in one table — only with `--run_quast true` |
 | `sample_accession_map.tsv` | which input each sample came from |
 
 A unit whose assembly or screen failed after its retries is absent from these
 tables and listed in `pipeline_info/trace.txt`. A sample that failed before a
 co-assembly is missing from that group's `members`.
+
+## 16_quast
+
+Written unless `--run_quast false`. QUAST runs without a reference, twice per
+unit: on all contigs of at least `--quast_min_contig` bp, and on the non-host
+contigs of at least `--nonhost_min_len` bp.
+
+| File | Content |
+|---|---|
+| `<unit>.quast_summary.tsv` | two rows (`all`, `nonhost`): contigs, bp, largest, N50, N90, auN, L50, L90, GC, contigs and bp at 10 kb and 50 kb, and for `nonhost` the Prodigal genes, complete genes, genes per Mbp and coding density. Columns are defined in `bin/quast_summary.py` |
+| `<unit>.quast/{all,nonhost}/` | the QUAST output, including `report.html` and `report.pdf` |
+| `<unit>.nonhost_genes.gff.gz` | the Prodigal genes of the non-host contigs |
+| `<unit>.quast.versions.txt` | the QUAST and Prodigal versions |
+
+Coding density (gene bp / contig bp) tells host-like from microbial sequence
+without a database: see [methods.md, section 10](methods.md#10-the-contigs-mode---mode-contigs).
 
 ## pipeline_info
 

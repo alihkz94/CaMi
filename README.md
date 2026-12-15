@@ -49,6 +49,7 @@ raw reads
    |  01  trim, as above
    |  13  assemble each sample                         MEGAHIT
    |  14  label each contig host, human or non-host    minimap2 + coverage/identity filter
+   |  16  assembly statistics and genes                QUAST + Prodigal
    v  15  one table for the run
 ```
 

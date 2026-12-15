@@ -390,6 +390,7 @@ raw reads
    |  03  remove human reads       only with --assembly_reads nonhost
    |  13  assemble each sample     MEGAHIT (and each co-assembly group, if given)
    |  14  label each contig        host / human / non-host
+   |  16  measure each assembly    QUAST + Prodigal (--run_quast false leaves it out)
    v  15  one table for the run
 ```
 
@@ -434,6 +435,26 @@ haplotypes no single assembly holds. The host-removed assemblies carry much less
 of it, because the reads were already filtered against the same references.
 Classify the non-host contigs (Kraken 2 and Kaiju, as in the reads mode) before
 reading them as microbes.
+
+### Assembly statistics and genes
+
+QUAST (no reference) measures each unit twice: all contigs of at least
+`--quast_min_contig` bp, and the non-host contigs of at least `--nonhost_min_len`
+bp. Prodigal (`-p meta`) predicts genes on the non-host set only. QUAST's own
+gene finder, GeneMark, needs a license key, and a prokaryotic gene caller says
+nothing about host contigs.
+
+Length statistics alone rank these assemblies wrongly. Across the 24 benchmark
+assemblies above, the host-kept arm has more non-host bp and a higher non-host
+N50 than the host-removed arm in four of six samples, while recovering the same
+supported microbial sequence; the surplus is host-like.
+
+Coding density (gene bp / contig bp) separates the two without a database. Over
+the same 24 assemblies it tracks the share of non-host sequence that Kraken 2 and
+Kaiju support as microbial (Pearson r = 0.994, Spearman rho = 0.977, n = 24):
+about 0.19 where none of it is supported, about 0.93 where all of it is. A
+non-host set with a density near 0.2 is mostly host sequence the references lack,
+whatever its N50.
 
 ### Settings
 

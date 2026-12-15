@@ -17,6 +17,7 @@ same thing three ways:
 | `cami-classify` | kraken2, bracken, kaiju | `KRAKEN2_BRACKEN`, `KAIJU`, `CONFIRM_KRAKEN` |
 | `cami-confirm` | blast, python | `CONFIRM_DRAW`, `CONFIRM_BLAST_PREP`, `CONFIRM_BLAST`, `CONFIRM_COMBINE` |
 | `cami-stats` | python, polars, pyarrow, numpy, scipy, statsmodels | `AGGREGATE_COUNTS`, `BUILD_PAIRS`, `PAIRED_TEST` |
+| `cami-assemble` | megahit, minimap2, quast, prodigal, pigz, python | `MEGAHIT`, `BUILD_SCREEN_INDEX`, `CONTIG_SCREEN`, `QUAST`, `CONTIG_SUMMARY` |
 
 Images are grouped by pipeline stage rather than by tool, because steps like
 `HOST_REMOVAL` pipe several tools together in one stream.
